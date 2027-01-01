@@ -9,6 +9,12 @@ function botTimestamp(?string $value): ?int {
 }
 
 function diagnostics(SQLite3 $db, int $now): void {
+    if (isset($_GET['hours'])) {
+        echo '<a href="?page=diagnostics">← Saved diagnostics</a>';
+        progressionHistory($db, $now);
+        return;
+    }
+    echo '<a href="?page=diagnostics&amp;hours=24">View progression history →</a>';
     $minutes = filter_var($_GET['minutes'] ?? null, FILTER_VALIDATE_INT,
         ['options'=>['min_range'=>1, 'max_range'=>10080, 'default'=>45]]);
     $onlyGaps = ($_GET['gaps'] ?? '') === '1';
@@ -89,4 +95,91 @@ function diagnostics(SQLite3 $db, int $now): void {
     }
     table(['Name','Gap (min)','Save age (min)','Status','Deaths','Recoveries','Level','Realm','Class',
         'Zone','Activity','Goal','Last progress (UTC)','Last save (UTC)'], $list, true, true);
+}
+
+function historyWindow(string $path, int $hours): array {
+    $db = new SQLite3($path, SQLITE3_OPEN_READONLY);
+    $db->enableExceptions(true);
+    $db->busyTimeout(1500);
+    try {
+        $db->exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; BEGIN');
+        if ($db->querySingle('PRAGMA application_id') !== 0x44414F43) throw new RuntimeException();
+        $end = $db->querySingle('SELECT max(at) FROM samples');
+        if ($end === null) return [null, null, []];
+        $first = $db->prepare('SELECT min(at) FROM samples WHERE at >= :since');
+        $first->bindValue(':since', $end - $hours * 3600, SQLITE3_INTEGER);
+        $start = $first->execute()->fetchArray(SQLITE3_NUM)[0];
+        $changes = [];
+        if ($start !== $end) {
+            $stmt = $db->prepare('SELECT b.bot, b.level-a.level, b.xp-a.xp, b.rp-a.rp,
+                b.deaths-a.deaths, b.recoveries-a.recoveries, a.saved, b.saved
+                FROM stats a JOIN stats b ON a.bot=b.bot WHERE a.at=:start AND b.at=:end');
+            $stmt->bindValue(':start', $start, SQLITE3_INTEGER);
+            $stmt->bindValue(':end', $end, SQLITE3_INTEGER);
+            $result = $stmt->execute();
+            while ($row = $result->fetchArray(SQLITE3_NUM)) {
+                $id = array_shift($row);
+                $changes[$id] = $row;
+            }
+        }
+        return [$start, $end, $changes];
+    } finally {
+        $db->close();
+    }
+}
+
+function progressionHistory(SQLite3 $game, int $now): void {
+    $options = [1=>'1 hour', 6=>'6 hours', 24=>'24 hours', 168=>'7 days'];
+    $hours = filter_var($_GET['hours'], FILTER_VALIDATE_INT);
+    if (!isset($options[$hours])) $hours = 24;
+    echo '<h2>Progression history</h2><p class="windows">';
+    foreach ($options as $key=>$label) {
+        echo $hours === $key ? '<strong>'.$label.'</strong>' :
+            '<a href="?page=diagnostics&amp;hours='.$key.'">'.$label.'</a>';
+    }
+    echo '</p>';
+    $path = getenv('DAOC_HISTORY') ?: '/var/lib/daoc-history/bots.sqlite3';
+    if (!is_file($path)) {
+        echo '<p>No history file found. Enable the optional five-minute history collector to start sampling.</p>';
+        return;
+    }
+    try {
+        [$start, $end, $changes] = historyWindow($path, $hours);
+    } catch (Throwable $e) {
+        echo '<p class="warning">History unavailable. Check the history file, permissions and collector service.</p>';
+        return;
+    }
+    if ($end !== null && ($now - $end > 900 || $end > $now + 5)) {
+        echo '<p class="warning">Latest sample is stale or ahead of the dashboard clock.</p>';
+    }
+    if ($end !== null) echo '<p>Sampled '.gmdate('Y-m-d H:i:s', $start).' to '.gmdate('Y-m-d H:i:s', $end).' UTC.</p>';
+    if ($end === $start) {
+        echo '<p>Two samples within this window are needed. Try a longer window or wait for the next collection.</p>';
+        return;
+    }
+    if ($end - $start < $hours * 3600 - 360) echo '<p class="warning">Only part of this window is available.</p>';
+    $list = [];
+    $xp = $rp = $levelled = $total = 0;
+    foreach (rows($game, 'SELECT BotId, Name, Realm, ClassName, IsRetired FROM offline_world_bots ORDER BY Name') as $bot) {
+        if (filter_var($bot['IsRetired'], FILTER_VALIDATE_BOOLEAN)) continue;
+        $total++;
+        $delta = $changes[$bot['BotId']] ?? null;
+        if (!$delta) continue;
+        [$level, $experience, $points, $deaths, $recoveries, $before, $after] = $delta;
+        if ($experience > 0) $xp++;
+        if ($points > 0) $rp++;
+        if ($level > 0) $levelled++;
+        $list[] = [$bot['BotId'], $bot['Name'], $level, number_format($experience), number_format($points),
+            $deaths, $recoveries, REALMS[$bot['Realm']] ?? $bot['Realm'], $bot['ClassName'], $before, $after];
+    }
+    facts(['Bots compared'=>count($list).' / '.$total, 'Gained XP'=>$xp, 'Gained realm points'=>$rp, 'Levelled up'=>$levelled]);
+    echo '<p>Net changes for current non-retired bots present in both samples. Names, realms and classes come from the current roster.
+        Zero change can mean the same save was sampled twice. Check the save times before inferring inactivity.</p>';
+    if (!$list) {
+        echo '<p>No current bots matched both samples.</p>';
+        return;
+    }
+    echo '<section class="progression">';
+    table(['Name','Δ Level','Δ XP','Δ RP','Δ Deaths','Δ Recoveries','Realm','Class','First save (UTC)','Last save (UTC)'], $list, true, true);
+    echo '</section>';
 }

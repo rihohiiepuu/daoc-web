@@ -18,7 +18,7 @@ These are proposals, not scheduled work.
 
 1. Verify the collector on the test VM first. Compare Live counts and bot zones with the game owner's admin CLI at approximately the same time. Record observed freshness and any missing fields. Verify the external server separately when rolling out Live.
 2. Extend smoke tests using disposable SQLite and JSON fixtures. Cover stale feeds, permission failures, masked secrets, realm rank boundaries, equipment and searches across 900 bots.
-3. Evaluate periodic snapshots for changes in XP, level, realm points, deaths and recoveries. A single saved record cannot show these trends. Investigate bottlenecks before recommending a database migration.
+3. Verify the [optional five-minute history collector](../README.md#optional-bot-history) on the VM. Compare saved progression deltas and monitor database size over seven days. Local coverage uses `php tests/history.php`.
 4. Evaluate a performance page. SQLite already has historical server samples when enabled. Game-loop duration, AI timing, queue depth, database contention and pathfinding throughput require verified sources or additional server instrumentation. The current three collector operations do not supply them.
 
 The current dashboard uses SQLite and has no built-in authentication or write-capable administration. The launcher is a separate project.

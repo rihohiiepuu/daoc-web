@@ -129,6 +129,23 @@ Refresh to query again. Each page uses one SQLite read transaction. Saves can la
 
 Compare this dashboard’s `game.php` constants with these files in the separate game server checkout — `src/GameServer/gameobjects/GamePlayer.cs`, `src/GameServer/Enums/eCharacterClass.cs` and `src/GameServer/gameutils/IGameInventory.cs`. Bot realm levels follow `AutonomousBotRealmPointRewards.RealmLevelFor`.
 
+## Optional bot history
+
+After installing the dashboard, open **Bot diagnostics → View progression history**. The optional CLI collector samples saved bot counters every five minutes and keeps seven days in a separate SQLite file. The Live socket collector is independent. A Git pull alone does not install either service.
+
+Check `collector/daoc-history.service` for the game user, PHP reader group, PHP executable and game database path on this host. Point the collector and dashboard at the same world. Install from the trusted checkout on the test VM first.
+
+```sh
+sudo install -d -m 0755 /usr/local/lib/daoc-webui
+sudo install -m 0644 collector/history.php /usr/local/lib/daoc-webui/
+sudo install -m 0644 collector/daoc-history.service collector/daoc-history.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now daoc-history.timer
+sudo journalctl -u daoc-history.service -n 10 --no-pager
+```
+
+The service creates `/var/lib/daoc-history/bots.sqlite3` outside the web root. PHP-FPM needs read access only. If relocating, update the service output path, writable state directory and FastCGI `DAOC_HISTORY` together. After two successful collections, check the displayed sample times and compared count. Disable with `sudo systemctl disable --now daoc-history.timer`. Stopping collection preserves history. Use a fresh history file if replacing the world or resetting bot IDs.
+
 ## Live game view
 
 On the game host, use a trusted checkout outside the web root. The supplied installer targets the existing Ubuntu layout with game user `riho`, admin socket `/home/riho/daoc/server/run/admin.sock`, PHP-FPM group `www-data`, and NGINX root `/var/www/webui/public`. Adjust the unit and installer first for other paths. Install PHP CLI 8.1+ if missing.

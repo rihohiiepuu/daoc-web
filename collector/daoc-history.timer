@@ -1,0 +1,10 @@
+[Unit]
+Description=Collect saved DAoC bot progression every five minutes
+
+[Timer]
+OnActiveSec=1s
+OnUnitActiveSec=5min
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

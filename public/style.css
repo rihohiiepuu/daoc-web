@@ -45,8 +45,9 @@ summary { cursor:pointer; color:#076559; font-weight:600; padding:.35rem 0 }
 .diagnostics { display:flex; align-items:center; flex-wrap:wrap; gap:1rem; margin:1rem 0 }
 .diagnostics input { width:auto; padding:.4rem }
 .diagnostics button { background:#076559; color:white; padding:.45rem 1rem; border-radius:6px }
-.diagnostics ~ .scroll td { min-width:6rem }
-.diagnostics ~ .scroll :is(td,th):first-child { position:sticky; left:0; min-width:8rem }
-.diagnostics ~ .scroll th:first-child { z-index:1 }
-.diagnostics ~ .scroll td:first-child { background:white; border-right:1px solid #e6ebef }
-.diagnostics ~ .scroll td:nth-last-child(-n+5) { min-width:14rem }
+:is(.diagnostics ~ .scroll, .progression .scroll) td { min-width:6rem }
+:is(.diagnostics ~ .scroll, .progression .scroll) :is(td,th):first-child { position:sticky; left:0; min-width:8rem }
+:is(.diagnostics ~ .scroll, .progression .scroll) th:first-child { z-index:1 }
+:is(.diagnostics ~ .scroll, .progression .scroll) td:first-child { background:white; border-right:1px solid #e6ebef }
+.diagnostics ~ .scroll td:nth-last-child(-n+5), .progression td:nth-last-child(-n+2) { min-width:14rem }
+.windows { display:flex; flex-wrap:wrap; gap:1.5rem }

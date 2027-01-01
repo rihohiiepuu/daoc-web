@@ -1,9 +1,10 @@
 # Dashboard architecture and local testing
 
-The WebUI has two independent inputs. PHP can render the Live page even when SQLite is unavailable. The saved pages work without the collector.
+The WebUI reads game saves, optional bot history and an independent Live feed. PHP can render the Live page even when SQLite is unavailable. The saved pages work without the collector.
 
 ```text
 Game saves → SQLite → PHP-FPM saved pages
+Game SQLite → history CLI → separate SQLite → PHP-FPM progression comparisons
 Game process → owner-only Unix socket → systemd collector → state.json → PHP-FPM Live
 Browser → NGINX → public/index.php → HTML
 ```
@@ -18,7 +19,7 @@ Browser → NGINX → public/index.php → HTML
 | `live.php` | Reads the collector file, checks freshness, renders population, active bots, objectives and battleground reports. |
 | `public/table.js` | Filters rendered rows by all search terms, sorts with a numeric collator and refreshes the Live section every ten seconds. |
 | `public/style.css` | Responsive layout, scrollable tables, sticky headings and status colors. |
-| `collector/` | Standalone CLI client and systemd units. See [wire format](ADMIN-PROTOCOL.md). |
+| `collector/` | Independent history and Live CLI collectors and systemd units. See [wire format](ADMIN-PROTOCOL.md). |
 | `nginx.conf.example`, `install-live.sh` | Routing and host installation. See [deployment](DEPLOYMENT.md). |
 
 The route is `/?page=live|overview|rules|world|players|bots|diagnostics`. With no recognized page, the presence of the collector file selects Live, even when stale. Otherwise the default is Saved overview. Bot lists and diagnostics link to `/?page=bots&id=123`, which always uses saved data. Invalid or missing bot records return HTTP 404. Saved data failures return HTTP 503. Live feed problems appear as page warnings.
@@ -30,8 +31,8 @@ NGINX allows the root, CSS and JS paths explicitly. When adding an asset, update
 Run from the web repository root. Node is only needed for the JS syntax check.
 
 ```sh
-for f in game.php live.php diagnostics.php public/index.php collector/export.php tests/diagnostics.php; do php -l "$f" || exit 1; done
-php tests/diagnostics.php
+for f in game.php live.php diagnostics.php public/index.php collector/export.php collector/history.php tests/diagnostics.php tests/history.php; do php -l "$f" || exit 1; done
+php tests/history.php # also runs tests/diagnostics.php
 node --check public/table.js
 sh -n install-live.sh
 php -r 'require "game.php"; foreach ([0=>"RR1L0", 1=>"RR1L1", 25=>"RR1L2", 7125=>"RR2L0"] as $rp=>$expected) { if (rankLabel($rp) !== $expected) exit(1); }'

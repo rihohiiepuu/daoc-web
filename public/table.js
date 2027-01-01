@@ -29,7 +29,11 @@ function prepare(tools) {
             for (const header of headers) header.removeAttribute('aria-sort');
             th.setAttribute('aria-sort', asc ? 'ascending' : 'descending');
             const value = item => item.cells[i].replaceAll(',', '');
-            rows.sort((a,b) => compare.compare(value(a), value(b)) * (asc ? 1 : -1));
+            const numeric = rows.every(item => /^-?\d+$/.test(value(item)));
+            rows.sort((a,b) => {
+                const order = numeric ? Number(value(a)) - Number(value(b)) : compare.compare(value(a), value(b));
+                return order * (asc ? 1 : -1);
+            });
             body.replaceChildren(...rows.map(item => item.row));
         };
     });

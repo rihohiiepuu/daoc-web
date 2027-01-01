@@ -22,6 +22,8 @@ The owner reports that the external game server can pull committed changes from 
 
 The repository example listens on loopback. Keep the existing private listener and access restrictions when updating the VM. The dashboard has no login screen. Confirm the effective configuration before exposing a listener.
 
+The [optional history collector](../README.md#optional-bot-history) has separate installation steps and units. Update its CLI script separately when deploying collector changes. Its default state directory is `/var/lib/daoc-history`. Installation on both hosts remains unverified.
+
 ## Known deployment issue
 
 The owner verified saved database access after adding a traversal ACL on `/home/riho`. File permissions on the database alone did not allow the PHP worker to reach it. Check each component with `sudo -u www-data namei -l /home/riho/daoc/server/data/opendaoc.sqlite3.db`. Recheck the WAL and shared-memory files after a database restart. Do not copy a running SQLite database with a plain file copy.

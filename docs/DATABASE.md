@@ -28,6 +28,12 @@ Realm codes are 0 neutral, 1 Albion, 2 Midgard and 3 Hibernia. Companions are te
 
 See `src/Bots/GameBot.cs` and `src/Bots/autonomous/AutonomousStuckWatchdog.cs`. Movement, rewards and recovery can refresh progress. The gap may include earlier downtime or intentional waits. The threshold is a dashboard filter independent of the server's movement and goal clocks.
 
+## Progression history
+
+Only `collector/history.php` writes the [optional history file](../README.md#optional-bot-history). It opens the game read-only and records non-retired bots. A successful transaction adds a sample (Unix seconds), inserts stats keyed by sample and BotId, and removes samples older than seven days with cascading deletes. At 900 bots and five-minute intervals this is about 1.8 million rows. SQLite reuses freed pages. Monitor disk use on the host.
+
+`/?page=diagnostics&hours=24` compares the latest sample with the earliest one inside the selected window (1, 6, 24 or 168 hours ending at that sample). The page shows signed differences in Level, Experience, RealmPoints, DeathCount and RecoveryCount, plus both LastSavedUtc values. BotId must match both samples and the current non-retired roster. The history file stores no names. Negative changes may reflect losses or resets. Collection times describe database reads, and intermediate gaps or repeated saves can conceal activity. Samples older than 15 minutes or more than five seconds ahead trigger a warning.
+
 ## Inventory join
 
 1. Validate a positive integer bot ID and bind it to the saved bot query. Bind the text `offlinebot:<BotId>` to `Inventory.OwnerID`. Names can change.

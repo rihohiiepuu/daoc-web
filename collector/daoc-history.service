@@ -1,0 +1,15 @@
+[Unit]
+Description=Sample saved DAoC bot progression
+
+[Service]
+Type=oneshot
+User=riho
+Group=www-data
+StateDirectory=daoc-history
+StateDirectoryMode=0750
+UMask=0027
+ExecStart=/usr/bin/php /usr/local/lib/daoc-webui/history.php /home/riho/daoc/server/data/opendaoc.sqlite3.db /var/lib/daoc-history/bots.sqlite3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictAddressFamilies=AF_UNIX

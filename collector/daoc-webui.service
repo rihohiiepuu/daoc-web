@@ -1,0 +1,16 @@
+[Unit]
+Description=Read DAoC runtime status for the PHP dashboard
+
+[Service]
+Type=oneshot
+User=riho
+Group=www-data
+RuntimeDirectory=daoc-webui
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/bin/php /usr/local/lib/daoc-webui/export.php /home/riho/daoc/server/run/admin.sock /run/daoc-webui/state.json
+TimeoutStartSec=12
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictAddressFamilies=AF_UNIX

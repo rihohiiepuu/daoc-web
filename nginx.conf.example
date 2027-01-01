@@ -1,0 +1,19 @@
+# Include inside nginx's http block. Use a dedicated loopback listener.
+server {
+    listen 127.0.0.1:8080;
+    server_name localhost;
+    root /var/www/webui/public;
+
+    location = / {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root/index.php;
+        fastcgi_param DAOC_DB /home/riho/daoc/server/data/opendaoc.sqlite3.db;
+        # Optional with PHP SimpleXML
+        # fastcgi_param DAOC_CONFIG /home/riho/daoc/server/config/serverconfig.xml;
+        fastcgi_pass unix:/run/php/php8.3-fpm.sock;
+    }
+
+    location = /style.css { default_type text/css; }
+    location = /table.js { default_type application/javascript; }
+    location / { return 404; }
+}

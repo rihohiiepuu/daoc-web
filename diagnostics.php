@@ -97,7 +97,7 @@ function diagnostics(SQLite3 $db, int $now): void {
         'Zone','Activity','Goal','Last progress (UTC)','Last save (UTC)'], $list, true, true);
 }
 
-function historyWindow(string $path, int $hours): array {
+function historyWindow(string $path, int $hours, ?int $id = null): array {
     $db = new SQLite3($path, SQLITE3_OPEN_READONLY);
     $db->enableExceptions(true);
     $db->busyTimeout(1500);
@@ -110,7 +110,17 @@ function historyWindow(string $path, int $hours): array {
         $first->bindValue(':since', $end - $hours * 3600, SQLITE3_INTEGER);
         $start = $first->execute()->fetchArray(SQLITE3_NUM)[0];
         $changes = [];
-        if ($start !== $end) {
+        if ($id !== null) {
+            // Drive the lookup by sample so each point uses the (at, bot) primary key.
+            $stmt = $db->prepare('SELECT s.at, b.level, b.xp, b.rp, b.deaths, b.recoveries, b.saved
+                FROM samples s CROSS JOIN stats b ON b.at=s.at AND b.bot=:id
+                WHERE s.at BETWEEN :start AND :end ORDER BY s.at');
+            $stmt->bindValue(':id', $id, SQLITE3_INTEGER);
+            $stmt->bindValue(':start', $start, SQLITE3_INTEGER);
+            $stmt->bindValue(':end', $end, SQLITE3_INTEGER);
+            $result = $stmt->execute();
+            while ($row = $result->fetchArray(SQLITE3_ASSOC)) $changes[] = $row;
+        } elseif ($start !== $end) {
             $stmt = $db->prepare('SELECT b.bot, b.level-a.level, b.xp-a.xp, b.rp-a.rp,
                 b.deaths-a.deaths, b.recoveries-a.recoveries, a.saved, b.saved
                 FROM stats a JOIN stats b ON a.bot=b.bot WHERE a.at=:start AND b.at=:end');
@@ -132,10 +142,29 @@ function progressionHistory(SQLite3 $game, int $now): void {
     $options = [1=>'1 hour', 6=>'6 hours', 24=>'24 hours', 168=>'7 days'];
     $hours = filter_var($_GET['hours'], FILTER_VALIDATE_INT);
     if (!isset($options[$hours])) $hours = 24;
-    echo '<h2>Progression history</h2><p class="windows">';
+    $id = null;
+    $suffix = '';
+    if (isset($_GET['id'])) {
+        $id = filter_var($_GET['id'], FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+        $stmt = $game->prepare('SELECT Name FROM offline_world_bots WHERE BotId=:id');
+        $stmt->bindValue(':id', $id, SQLITE3_INTEGER);
+        $bot = $id ? $stmt->execute()->fetchArray(SQLITE3_ASSOC) : null;
+        if (!$bot) {
+            http_response_code(404);
+            echo '<p>Bot not found.</p>';
+            return;
+        }
+        $suffix = '&amp;id='.$id;
+        echo '<h2>'.h($bot['Name']).' · Progression timeline</h2>
+            <a href="?page=bots'.$suffix.'">Bot details</a> ·
+            <a href="?page=diagnostics&amp;hours='.$hours.'">Compare all bots</a>';
+    } else {
+        echo '<h2>Progression history</h2>';
+    }
+    echo '<p class="windows">';
     foreach ($options as $key=>$label) {
         echo $hours === $key ? '<strong>'.$label.'</strong>' :
-            '<a href="?page=diagnostics&amp;hours='.$key.'">'.$label.'</a>';
+            '<a href="?page=diagnostics&amp;hours='.$key.$suffix.'">'.$label.'</a>';
     }
     echo '</p>';
     $path = getenv('DAOC_HISTORY') ?: '/var/lib/daoc-history/bots.sqlite3';
@@ -144,13 +173,17 @@ function progressionHistory(SQLite3 $game, int $now): void {
         return;
     }
     try {
-        [$start, $end, $changes] = historyWindow($path, $hours);
+        [$start, $end, $changes] = historyWindow($path, $hours, $id);
     } catch (Throwable $e) {
         echo '<p class="warning">History unavailable. Check the history file, permissions and collector service.</p>';
         return;
     }
     if ($end !== null && ($now - $end > 900 || $end > $now + 5)) {
         echo '<p class="warning">Latest sample is stale or ahead of the dashboard clock.</p>';
+    }
+    if ($id !== null) {
+        botTimeline($changes, $hours, $end);
+        return;
     }
     if ($end !== null) echo '<p>Sampled '.gmdate('Y-m-d H:i:s', $start).' to '.gmdate('Y-m-d H:i:s', $end).' UTC.</p>';
     if ($end === $start) {
@@ -182,4 +215,70 @@ function progressionHistory(SQLite3 $game, int $now): void {
     echo '<section class="progression">';
     table(['Name','Δ Level','Δ XP','Δ RP','Δ Deaths','Δ Recoveries','Realm','Class','First save (UTC)','Last save (UTC)'], $list, true, true);
     echo '</section>';
+}
+
+function botTimeline(array $samples, int $hours, ?int $end): void {
+    if (!$samples) {
+        echo '<p>No samples for this bot in this window. Try a longer window or check the history collector.</p>';
+        return;
+    }
+    $first = $samples[0];
+    $last = $samples[count($samples)-1];
+    echo '<p>'.count($samples).' samples from '.gmdate('Y-m-d H:i:s', $first['at']).' to '.
+        gmdate('Y-m-d H:i:s', $last['at']).' UTC.</p>';
+    if ($last['at'] !== $end) echo '<p class="warning">This bot is missing from the latest collection.</p>';
+    if (count($samples) === 1) {
+        echo '<p>Only one sample available. Changes need a second sample.</p>';
+    } else {
+        if ($last['at'] - $first['at'] < $hours * 3600 - 360) echo '<p class="warning">Only part of this window is available.</p>';
+        facts(['Level'=>$first['level'].' → '.$last['level'], 'Net XP'=>number_format($last['xp']-$first['xp']),
+            'Net realm points'=>number_format($last['rp']-$first['rp']), 'Δ Deaths'=>$last['deaths']-$first['deaths'],
+            'Δ Recoveries'=>$last['recoveries']-$first['recoveries']]);
+        experienceChart($samples);
+    }
+
+    $rows = [];
+    $previous = null;
+    foreach ($samples as $point) {
+        $interval = $previous ? $point['at'] - $previous['at'] : null;
+        $row = [gmdate('Y-m-d H:i:s', $point['at']), $interval === null ? 'Baseline' :
+            ($interval > 600 ? 'Gap · ' : '').round($interval/60, 1).' min', $point['level']];
+        foreach (['xp','rp','deaths','recoveries'] as $key) {
+            $row[] = $previous ? number_format($point[$key] - $previous[$key]) : null;
+        }
+        $rows[] = [...$row, number_format($point['xp']), number_format($point['rp']),
+            $point['deaths'], $point['recoveries'], $point['saved']];
+        $previous = $point;
+    }
+    echo '<p>Newest first. Changes compare each sample with the previous one. Intervals over 10 minutes are marked as gaps.
+        Collection times show when the saved counters were read. Repeated saves can hide activity.</p>';
+    echo '<section class="progression">';
+    table(['Sample (UTC)','Interval','Level','Δ XP','Δ RP','Δ Deaths','Δ Recoveries','XP','RP','Deaths','Recoveries','Save (UTC)'], array_reverse($rows));
+    echo '</section>';
+}
+
+function experienceChart(array $samples): void {
+    $xp = array_column($samples, 'xp');
+    $low = min($xp);
+    $high = max($xp);
+    $start = $samples[0]['at'];
+    $duration = $samples[count($samples)-1]['at'] - $start;
+    $path = '';
+    $markers = '';
+    $previous = null;
+    foreach ($samples as $point) {
+        $x = round(5 + 990 * ($point['at'] - $start) / $duration, 2);
+        $y = $low === $high ? 75 : round(145 - 140 * ($point['xp'] - $low) / ($high - $low), 2);
+        $gap = $previous === null || $point['at'] - $previous > 600;
+        $path .= ($gap ? 'M' : 'L').$x.' '.$y;
+        if ($gap || count($samples) <= 80) {
+            $markers .= '<circle cx="'.$x.'" cy="'.$y.'" r="3"/>';
+        }
+        $previous = $point['at'];
+    }
+    echo '<figure class="xp-chart"><figcaption>Saved XP · '.number_format($low).' to '.number_format($high).'</figcaption>
+        <svg viewBox="0 0 1000 150" role="img" aria-label="Saved experience over time, oldest to newest">
+        <path d="'.$path.'" stroke="currentColor" stroke-width="2" fill="none"/>
+        <g fill="currentColor">'.$markers.'</g></svg>
+        <div><span>'.gmdate('M j H:i', $start).'</span><span>UTC</span><span>'.gmdate('M j H:i', $previous).'</span></div></figure>';
 }

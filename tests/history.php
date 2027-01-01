@@ -1,7 +1,9 @@
 <?php
 declare(strict_types=1);
 
+ob_start(); // Keep headers writable for 404 checks.
 require __DIR__.'/diagnostics.php';
+ini_set('display_errors', '1');
 require dirname(__DIR__).'/collector/history.php';
 
 $history = tempnam(sys_get_temp_dir(), 'history-');
@@ -43,6 +45,20 @@ check(str_contains($html, 'Gained XP</dt><dd>1<'), 'XP total');
 check(str_contains(historyPage($fixture, $now+1000), 'stale'), 'Stale history');
 $_GET['hours'] = '24';
 check(str_contains(historyPage($fixture, $now), 'Only part'), 'Partial history');
+$_GET['id'] = '1';
+$timeline = historyPage($fixture, $now);
+check(str_contains($timeline, 'Test-1 · Progression timeline'), 'Bot selection');
+check(str_contains($timeline, 'hours=6&amp;id=1'), 'Window switch retains bot');
+check(str_contains($timeline, 'Gap · 60 min</td><td>11</td><td>1,134</td><td>-1</td>'), 'Timeline changes');
+check(str_contains($timeline, 'M5 145M995 5'), 'Chart breaks across missing collections');
+$_GET['id'] = '2';
+check(str_contains(historyPage($fixture, $now), 'Saved XP · 100 to 100'), 'Flat XP');
+$_GET['id'] = '901';
+check(str_contains(historyPage($fixture, $now), 'Only one sample'), 'New bot');
+$_GET['id'] = '-1';
+check(str_contains(historyPage($fixture, $now), 'Bot not found') && http_response_code() === 404, 'Invalid bot');
+http_response_code(200);
+unset($_GET['id']);
 $fixture->exec('UPDATE offline_world_bots SET Experience=NULL WHERE BotId=900');
 try {
     collectHistory($file, $history, $now+300);
@@ -53,4 +69,9 @@ try {
 $read = new SQLite3($history, SQLITE3_OPEN_READONLY);
 check($read->querySingle('SELECT count(*) FROM samples') === 2, 'Retention or rollback failed');
 check($read->querySingle('SELECT count(*) FROM stats') === 1801, 'Orphan or partial stats');
+$fixture->exec('UPDATE offline_world_bots SET Experience=100 WHERE BotId=900');
+collectHistory($file, $history, $now+300);
+$_GET['id'] = '1';
+check(str_contains(historyPage($fixture, $now+300), 'L995 5'), 'Chart connects adjacent samples');
+ob_end_flush();
 echo "History smoke test passed\n";

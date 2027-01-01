@@ -34,6 +34,8 @@ Only `collector/history.php` writes the [optional history file](../README.md#opt
 
 `/?page=diagnostics&hours=24` compares the latest sample with the earliest one inside the selected window (1, 6, 24 or 168 hours ending at that sample). The page shows signed differences in Level, Experience, RealmPoints, DeathCount and RecoveryCount, plus both LastSavedUtc values. BotId must match both samples and the current non-retired roster. The history file stores no names. Negative changes may reflect losses or resets. Collection times describe database reads, and intermediate gaps or repeated saves can conceal activity. Samples older than 15 minutes or more than five seconds ahead trigger a warning.
 
+From bot details, open **View progression timeline** (`/?page=diagnostics&hours=24&id=123`). The timeline reads one bot by bound ID, including any samples before retirement. The XP chart runs oldest to newest. The table shows newest first, with signed changes from the preceding available sample. Intervals over ten minutes break the chart line and are marked in the table. The precise event time within a sampling interval is unknown.
+
 ## Inventory join
 
 1. Validate a positive integer bot ID and bind it to the saved bot query. Bind the text `offlinebot:<BotId>` to `Inventory.OwnerID`. Names can change.

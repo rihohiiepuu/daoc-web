@@ -105,6 +105,7 @@ function detail(SQLite3 $db): void {
         return;
     }
     echo '<h2>'.h($b['Name']).'</h2>';
+    echo '<a href="?page=diagnostics&amp;hours=24&amp;id='.$id.'">View progression timeline →</a>';
     facts(['Realm'=>REALMS[$b['Realm']] ?? $b['Realm'], 'Class'=>$b['ClassName'], 'Level'=>$b['Level'],
         'Realm rank'=>rankLabel((int)$b['RealmPoints']), 'Realm points'=>number_format((int)$b['RealmPoints']),
         'Experience'=>number_format((int)$b['Experience']), 'Copper'=>number_format((int)$b['MoneyCopper']),

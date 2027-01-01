@@ -144,7 +144,7 @@ sudo systemctl enable --now daoc-history.timer
 sudo journalctl -u daoc-history.service -n 10 --no-pager
 ```
 
-The service creates `/var/lib/daoc-history/bots.sqlite3` outside the web root. PHP-FPM needs read access only. If relocating, update the service output path, writable state directory and FastCGI `DAOC_HISTORY` together. After two successful collections, check the displayed sample times and compared count. Disable with `sudo systemctl disable --now daoc-history.timer`. Stopping collection preserves history. Use a fresh history file if replacing the world or resetting bot IDs.
+The service creates `/var/lib/daoc-history/bots.sqlite3` outside the web root. PHP-FPM needs read access only. If relocating, update the service output path, writable state directory and FastCGI `DAOC_HISTORY` together. After two successful collections, check the displayed sample times and compared count. Select a bot and open **View progression timeline** for its XP chart and per-sample changes. Disable with `sudo systemctl disable --now daoc-history.timer`. Stopping collection preserves history. Use a fresh history file if replacing the world or resetting bot IDs.
 
 ## Live game view
 

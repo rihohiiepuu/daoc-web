@@ -51,3 +51,6 @@ summary { cursor:pointer; color:#076559; font-weight:600; padding:.35rem 0 }
 :is(.diagnostics ~ .scroll, .progression .scroll) td:first-child { background:white; border-right:1px solid #e6ebef }
 .diagnostics ~ .scroll td:nth-last-child(-n+5), .progression td:nth-last-child(-n+2) { min-width:14rem }
 .windows { display:flex; flex-wrap:wrap; gap:1.5rem }
+.xp-chart { margin:1rem 0; padding:1rem; background:white; border:1px solid #d6dfe5; border-radius:8px }
+.xp-chart svg { display:block; width:100%; margin:.5rem 0; color:#076559 }
+.xp-chart div { display:flex; justify-content:space-between }

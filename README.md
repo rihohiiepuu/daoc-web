@@ -1,18 +1,20 @@
 # DAoC dashboard
 
+For development in this standalone repository, start with [AGENTS.md](AGENTS.md) and the [handoff and roadmap](docs/ROADMAP.md). See the [deployment notes](docs/DEPLOYMENT.md) for the existing VM.
+
 The saved pages read the running server's SQLite database directly in read-only mode. They show the latest committed saves. The optional [Live page](#live-game-view) polls the running game through a separate collector. Neither setup requires a game server restart.
 
 ## Ubuntu setup with NGINX and PHP 8.3
 
-Run these commands from the repository root on the game host. This example uses game user `riho`, PHP-FPM user `www-data` and an initialized game database at `/home/riho/daoc/server/data/opendaoc.sqlite3.db`. Adjust the paths and users throughout for another installation.
+Run these commands from the daoc-web repository root on the game host. This example uses game user `riho`, PHP-FPM user `www-data` and an initialized game database at `/home/riho/daoc/server/data/opendaoc.sqlite3.db`. Adjust the paths and users throughout for another installation.
 
 ### 1. Install the dashboard
 
 ```sh
 sudo apt install nginx php8.3-fpm php8.3-cli php8.3-sqlite3 acl
 sudo install -d -m 0755 /var/www/webui /var/www/webui/public
-sudo install -m 0644 webui/game.php webui/live.php /var/www/webui/
-sudo install -m 0644 webui/public/index.php webui/public/style.css webui/public/table.js /var/www/webui/public/
+sudo install -m 0644 ./game.php ./live.php /var/www/webui/
+sudo install -m 0644 ./public/index.php ./public/style.css ./public/table.js /var/www/webui/public/
 sudo systemctl enable --now php8.3-fpm nginx
 ```
 
@@ -64,7 +66,7 @@ Expect two `bool(true)` lines and the saved roster count, for example `Bots: 900
 For a new installation, copy the [example](nginx.conf.example). If you already have a working server block on port 8080, edit that block in place and skip the copy.
 
 ```sh
-sudo install -m 0644 webui/nginx.conf.example /etc/nginx/conf.d/daoc.conf
+sudo install -m 0644 ./nginx.conf.example /etc/nginx/conf.d/daoc.conf
 ```
 
 The example binds to [localhost](http://127.0.0.1:8080/) by default. For the existing private VM setup, replace the listener and server name with the following lines inside the server block. The access rules limit requests to the admin host at `192.168.122.1`. Substitute your own addresses if needed.
@@ -125,14 +127,14 @@ Set `fastcgi_param DAOC_DB /srv/daoc/snapshots/world.db;` in NGINX, validate and
 
 Refresh to query again. Each page uses one SQLite read transaction. Saves can lag gameplay. The saved pages cannot confirm current player sessions or unsaved AI decisions.
 
-When updating the server, compare the constants in `game.php` with `src/GameServer/gameobjects/GamePlayer.cs`, `src/GameServer/Enums/eCharacterClass.cs` and `src/GameServer/gameutils/IGameInventory.cs`. Bot realm levels follow `AutonomousBotRealmPointRewards.RealmLevelFor`.
+Compare this dashboard’s `game.php` constants with these files in the separate game server checkout — `src/GameServer/gameobjects/GamePlayer.cs`, `src/GameServer/Enums/eCharacterClass.cs` and `src/GameServer/gameutils/IGameInventory.cs`. Bot realm levels follow `AutonomousBotRealmPointRewards.RealmLevelFor`.
 
 ## Live game view
 
 On the game host, use a trusted checkout outside the web root. The supplied installer targets the existing Ubuntu layout with game user `riho`, admin socket `/home/riho/daoc/server/run/admin.sock`, PHP-FPM group `www-data`, and NGINX root `/var/www/webui/public`. Adjust the unit and installer first for other paths. Install PHP CLI 8.1+ if missing.
 
 ```sh
-sudo sh webui/install-live.sh
+sudo sh ./install-live.sh
 sudo systemctl status daoc-webui.timer
 ```
 
@@ -140,6 +142,6 @@ This replaces the dashboard PHP, CSS and JavaScript files, installs a root-owned
 
 The game owner's helper calls only `server.status`, `bots.list` with `onlineOnly`, and `rvr.status` every ten seconds. Keep the privileged admin socket private. PHP-FPM only reads the atomically replaced `/run/daoc-webui/state.json` (override with `DAOC_LIVE` in FastCGI). Restrict dashboard access to trusted admins. There is no built-in authentication.
 
-The Live page refreshes every ten seconds. Counts and rosters are separate samples and can briefly differ. The game regenerates RvR reports approximately every 30 seconds. The dashboard hides snapshots older than 30 seconds and RvR reports older than 90 seconds. Server unreachable can also mean the socket is missing or inaccessible. Individual player sessions, inventories, realm points and the other tabs still use saved data.
+The Live page refreshes every ten seconds. Counts and rosters are separate samples and can briefly differ. The game regenerates RvR reports approximately every 30 seconds. The dashboard hides snapshots older than 30 seconds and RvR reports older than 90 seconds. Server unreachable can also mean the socket is missing or inaccessible. For human players, the collector returns only an online count. Character rows, inventory and realm points come from saves.
 
 For troubleshooting, check `sudo journalctl -u daoc-webui.service -n 20`, `sudo -u www-data test -r /run/daoc-webui/state.json`, and run `./daoc-admin status` as the game owner from the server directory. To stop polling, use `sudo systemctl disable --now daoc-webui.timer`.

@@ -9,16 +9,16 @@ The owner wants to inspect the actual world, player and bot progression, gear an
 ## Current evidence
 
 - Implemented saved overview, settings, keeps and relics, searchable character and bot lists, and individual bot gear and backpack views. The owner confirmed database access on Ubuntu after the home-directory permission fix.
-- Implemented the separate collector and auto-refreshing Live page. Earlier development exercised NGINX and PHP-FPM with synthetic data, including a simulated admin socket and 900 bots. Installation of the collector and end-to-end live results on the game VM remain unconfirmed.
-- The standalone repository has no committed automated test suite. Keep synthetic fixtures separate from real accounts and game saves. The [deployment notes](DEPLOYMENT.md) distinguish the development checkout from the VM.
+- Implemented the separate collector and auto-refreshing Live page. Earlier development exercised NGINX and PHP-FPM with synthetic data, including a simulated admin socket and 900 bots. Installation of the collector and end-to-end live results remain unconfirmed on both hosts.
+- Bot diagnostics shows saved progress gaps, save age, deaths, recoveries and roster breakdowns. Run `php tests/diagnostics.php` for the synthetic 900-bot smoke test. Keep synthetic fixtures separate from real accounts and game saves. The owner reports that the game also runs on a separate external server that can pull committed WebUI changes. Use the private Ubuntu VM for testing. See the [deployment notes](DEPLOYMENT.md).
 
 ## Suggested next steps
 
 These are proposals, not scheduled work.
 
-1. Verify the collector on the VM. Compare Live counts and bot zones with the game owner's admin CLI at approximately the same time. Record observed freshness and any missing fields.
-2. Add repeatable smoke tests using disposable SQLite and JSON fixtures. Cover stale feeds, permission failures, masked secrets, realm rank boundaries, equipment and searches across 900 bots.
-3. Improve diagnosis of delayed bot progress. Start with saved timestamps, goals, deaths and recovery history. Show age and uncertainty. Investigate bottlenecks before recommending a database migration.
+1. Verify the collector on the test VM first. Compare Live counts and bot zones with the game owner's admin CLI at approximately the same time. Record observed freshness and any missing fields. Verify the external server separately when rolling out Live.
+2. Extend smoke tests using disposable SQLite and JSON fixtures. Cover stale feeds, permission failures, masked secrets, realm rank boundaries, equipment and searches across 900 bots.
+3. Evaluate periodic snapshots for changes in XP, level, realm points, deaths and recoveries. A single saved record cannot show these trends. Investigate bottlenecks before recommending a database migration.
 4. Evaluate a performance page. SQLite already has historical server samples when enabled. Game-loop duration, AI timing, queue depth, database contention and pathfinding throughput require verified sources or additional server instrumentation. The current three collector operations do not supply them.
 
 The current dashboard uses SQLite and has no built-in authentication or write-capable administration. The launcher is a separate project.

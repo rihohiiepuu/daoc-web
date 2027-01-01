@@ -13,7 +13,7 @@ Run these commands from the daoc-web repository root on the game host. This exam
 ```sh
 sudo apt install nginx php8.3-fpm php8.3-cli php8.3-sqlite3 acl
 sudo install -d -m 0755 /var/www/webui /var/www/webui/public
-sudo install -m 0644 ./game.php ./live.php /var/www/webui/
+sudo install -m 0644 ./game.php ./live.php ./diagnostics.php /var/www/webui/
 sudo install -m 0644 ./public/index.php ./public/style.css ./public/table.js /var/www/webui/public/
 sudo systemctl enable --now php8.3-fpm nginx
 ```

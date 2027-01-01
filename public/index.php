@@ -161,7 +161,7 @@ function world(SQLite3 $db): void {
     table(['Name','Region','Origin','Owner','Level','Guild'], $keeps, true);
 }
 
-$pages = ['live'=>'Live', 'overview'=>'Saved overview', 'rules'=>'Server rules', 'world'=>'World state', 'players'=>'Players', 'bots'=>'Bots'];
+$pages = ['live'=>'Live', 'overview'=>'Saved overview', 'rules'=>'Server rules', 'world'=>'World state', 'players'=>'Players', 'bots'=>'Bots', 'diagnostics'=>'Bot diagnostics'];
 $page = $_GET['page'] ?? '';
 if (!is_string($page) || !isset($pages[$page])) $page = is_file(getenv('DAOC_LIVE') ?: '/run/daoc-webui/state.json') ? 'live' : 'overview';
 $title = $pages[$page];
@@ -178,6 +178,10 @@ if ($page === 'live') {
     $db->exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; BEGIN');
     switch ($page) {
         case 'overview': overview($db); break;
+        case 'diagnostics':
+            require dirname(__DIR__).'/diagnostics.php';
+            diagnostics($db, time());
+            break;
         case 'world': world($db); break;
         case 'rules':
             serverConfig();

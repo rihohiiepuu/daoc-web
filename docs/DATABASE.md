@@ -1,6 +1,6 @@
 # SQLite reference for dashboard queries
 
-The server owns the schema. This reference covers the columns consumed by the dashboard at web revision `e7368e1` and game revision `015b1ca`. No schema import or migration runs in PHP.
+The server owns the schema. This reference covers the columns consumed by the dashboard against game revision `015b1ca`. No schema import or migration runs in PHP.
 
 ## Reading the world database
 
@@ -21,6 +21,12 @@ The server owns the schema. This reference covers the columns consumed by the da
 Realm codes are 0 neutral, 1 Albion, 2 Midgard and 3 Hibernia. Companions are temporary and do not have persistent roster rows. Status precedence is retired, offline, dead, online. Saved totals include retired bots. An online dead bot contributes to the saved online count. The live roster size excludes retired bots.
 
 `game.php::rankLabel` uses the player's stored realm level when nonzero. Bots derive it from their realm points using the highest matching threshold. Zero points give RR1L0. Raw level 43 gives RR5L3. Look up thresholds in `src/GameServer/gameobjects/GamePlayer.cs` and `RealmLevelFor` in `src/Bots/autonomous/AutonomousBotRealmPointRewards.cs`. Player class IDs come from `src/GameServer/Enums/eCharacterClass.cs`.
+
+## Bot diagnostics
+
+`/?page=diagnostics` groups non-retired records by realm and class, zone and activity. DeathCount and RecoveryCount are saved totals. For bots marked online and alive, the gap is the whole minutes between LastMeaningfulProgressUtc and LastSavedUtc. Save age uses dashboard UTC time. Missing or invalid UTC timestamps, future saves and progress later than the save yield unknown gaps. The optional `minutes` threshold defaults to 45 and accepts 1–10080. With `gaps=1` only the roster table is filtered.
+
+See `src/Bots/GameBot.cs` and `src/Bots/autonomous/AutonomousStuckWatchdog.cs`. Movement, rewards and recovery can refresh progress. The gap may include earlier downtime or intentional waits. The threshold is a dashboard filter independent of the server's movement and goal clocks.
 
 ## Inventory join
 

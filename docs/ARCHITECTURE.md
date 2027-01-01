@@ -14,13 +14,14 @@ Browser → NGINX → public/index.php → HTML
 |---|---|
 | `public/index.php` | Selects a page from a fixed list. Renders tables and facts, escapes values, opens one read transaction per saved page and handles errors. |
 | `game.php` | Class, realm, slot and rank mappings, bot status and inventory resolution. |
+| `diagnostics.php` | Summarizes saved non-retired bots and filters by progress gap at save time. |
 | `live.php` | Reads the collector file, checks freshness, renders population, active bots, objectives and battleground reports. |
 | `public/table.js` | Filters rendered rows by all search terms, sorts with a numeric collator and refreshes the Live section every ten seconds. |
 | `public/style.css` | Responsive layout, scrollable tables, sticky headings and status colors. |
 | `collector/` | Standalone CLI client and systemd units. See [wire format](ADMIN-PROTOCOL.md). |
 | `nginx.conf.example`, `install-live.sh` | Routing and host installation. See [deployment](DEPLOYMENT.md). |
 
-The route is `/?page=live|overview|rules|world|players|bots`. With no recognized page, the presence of the collector file selects Live, even when stale. Otherwise the default is Saved overview. Both bot lists link to `/?page=bots&id=123`, which always uses saved data. Invalid or missing bot records return HTTP 404. Saved data failures return HTTP 503. Live feed problems appear as page warnings.
+The route is `/?page=live|overview|rules|world|players|bots|diagnostics`. With no recognized page, the presence of the collector file selects Live, even when stale. Otherwise the default is Saved overview. Bot lists and diagnostics link to `/?page=bots&id=123`, which always uses saved data. Invalid or missing bot records return HTTP 404. Saved data failures return HTTP 503. Live feed problems appear as page warnings.
 
 NGINX allows the root, CSS and JS paths explicitly. When adding an asset, update NGINX and both install procedures. The current content security policy limits scripts and styles to the same origin. Keep behavior in external files.
 
@@ -29,7 +30,8 @@ NGINX allows the root, CSS and JS paths explicitly. When adding an asset, update
 Run from the web repository root. Node is only needed for the JS syntax check.
 
 ```sh
-for f in game.php live.php public/index.php collector/export.php; do php -l "$f" || exit 1; done
+for f in game.php live.php diagnostics.php public/index.php collector/export.php tests/diagnostics.php; do php -l "$f" || exit 1; done
+php tests/diagnostics.php
 node --check public/table.js
 sh -n install-live.sh
 php -r 'require "game.php"; foreach ([0=>"RR1L0", 1=>"RR1L1", 25=>"RR1L2", 7125=>"RR2L0"] as $rp=>$expected) { if (rankLabel($rp) !== $expected) exit(1); }'

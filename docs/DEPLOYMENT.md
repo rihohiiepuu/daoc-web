@@ -2,7 +2,11 @@
 
 Follow the [setup guide](../README.md) for copy commands, access checks, snapshot alternative and troubleshooting. Run its commands from the standalone daoc-web checkout on the game host. The game source checkout on the developer machine is separate.
 
-## Existing Ubuntu VM
+## External game server
+
+The owner reports that the external game server can pull committed changes from this repository. Test changes on the private VM first. Before updating the external server, check whether it serves files from the checkout or requires a separate install after pulling. Its paths, access rules and collector setup are unverified.
+
+## Private Ubuntu test VM
 
 | Purpose | Existing layout |
 |---|---|
@@ -22,7 +26,7 @@ The repository example listens on loopback. Keep the existing private listener a
 
 The owner verified saved database access after adding a traversal ACL on `/home/riho`. File permissions on the database alone did not allow the PHP worker to reach it. Check each component with `sudo -u www-data namei -l /home/riho/daoc/server/data/opendaoc.sqlite3.db`. Recheck the WAL and shared-memory files after a database restart. Do not copy a running SQLite database with a plain file copy.
 
-## Updating
+## Updating a copy-based installation
 
 1. Review the diff and run the [local checks](ARCHITECTURE.md). Keep a copy of the previous deployed code and any local NGINX edits outside the web root.
 2. For saved pages, repeat the README file installs. For a live installation, inspect the service account and paths before running `sudo sh ./install-live.sh` from the trusted checkout. It overwrites web assets and collector units, enables the timer and runs a collection. It leaves NGINX configuration unchanged.

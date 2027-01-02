@@ -4,7 +4,11 @@ declare(strict_types=1);
 if (PHP_SAPI !== 'cli') exit(1);
 
 function collectHistory(string $source, string $destination, int $at): int {
-    $game = new SQLite3($source, SQLITE3_OPEN_READONLY);
+    try {
+        $game = new SQLite3($source, SQLITE3_OPEN_READONLY);
+    } catch (Exception $e) {
+        throw new RuntimeException("Cannot open game database for reading: ".$e->getMessage(), 0, $e);
+    }
     $game->enableExceptions(true);
     $game->busyTimeout(1500);
     $game->exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON');
@@ -24,7 +28,11 @@ function collectHistory(string $source, string $destination, int $at): int {
             throw new RuntimeException('Use a separate history file');
         }
     }
-    $history = new SQLite3($destination);
+    try {
+        $history = new SQLite3($destination);
+    } catch (Exception $e) {
+        throw new RuntimeException("Cannot open history database for writing: ".$e->getMessage(), 0, $e);
+    }
     $history->enableExceptions(true);
     $history->busyTimeout(3000);
     try {

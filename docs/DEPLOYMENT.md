@@ -4,7 +4,20 @@ Follow the [setup guide](../README.md) for copy commands, access checks, snapsho
 
 ## External game server
 
-The owner reports that the external game server can pull committed changes from this repository. Test changes on the private VM first. Before updating the external server, check whether it serves files from the checkout or requires a separate install after pulling. Its paths, access rules and collector setup are unverified.
+The owner reports that the external game server can pull committed changes from this repository. Test changes on the private VM first. Before updating the external server, check whether it serves files from the checkout or requires a separate install after pulling. On Blackview the owner showed a checkout at `/var/www/daoc-web` and an NGINX site file with `DAOC_DB=/srv/daoc/instances/classic-bots/data/opendaoc.sqlite3.db`. The shipped VM path under `/home/riho` failed here. Preserve the host-specific systemd drop-ins when updating units. Check both with `systemctl cat daoc-webui.service daoc-history.service --no-pager`.
+
+The Live override uses `User=daoc`, `Group=daoc-web`, `SupplementaryGroups=daoc` and the instance's `run/admin.sock`. The corresponding history override in `/etc/systemd/system/daoc-history.service.d/override.conf` should contain:
+
+```ini
+[Service]
+User=daoc
+Group=daoc-web
+SupplementaryGroups=daoc
+ExecStart=
+ExecStart=/usr/bin/php /usr/local/lib/daoc-webui/history.php /srv/daoc/instances/classic-bots/data/opendaoc.sqlite3.db /var/lib/daoc-history/bots.sqlite3
+```
+
+The owner confirmed that `daoc-web` can read the history file and cannot write it. Verify repeated collections separately in **Bot diagnostics → View progression history**. Check that the latest timestamp advances and the bot count matches the non-retired roster.
 
 ## Private Ubuntu test VM
 
@@ -22,7 +35,24 @@ The owner reports that the external game server can pull committed changes from 
 
 The repository example listens on loopback. Keep the existing private listener and access restrictions when updating the VM. The dashboard has no login screen. Confirm the effective configuration before exposing a listener.
 
-The [optional history collector](../README.md#optional-bot-history) has separate installation steps and units. Update its CLI script separately when deploying collector changes. Its default state directory is `/var/lib/daoc-history`. Installation on both hosts remains unverified.
+The [optional history collector](../README.md#optional-bot-history) has separate installation steps and units. Update its CLI script separately when deploying collector changes. Its default state directory is `/var/lib/daoc-history`. Installation on the VM remains unverified.
+
+## History unavailable
+
+Check the history timer separately from Live. Run these read-only commands on the dashboard host, substituting the PHP-FPM user and history path if customized. On Blackview use `daoc-web` in place of `www-data`.
+
+```sh
+systemctl list-timers --all daoc-history.timer --no-pager
+sudo journalctl -u daoc-history.service -n 10 --no-pager
+sudo -u www-data namei -l /var/lib/daoc-history/bots.sqlite3
+sudo -u www-data php -r '
+$db = new SQLite3("/var/lib/daoc-history/bots.sqlite3", SQLITE3_OPEN_READONLY);
+$db->enableExceptions(true);
+if ($db->querySingle("PRAGMA application_id") !== 0x44414F43) exit("Missing history identifier\n");
+print_r($db->querySingle("SELECT count(*) AS samples, max(at) AS latest_unix FROM samples", true));'
+```
+
+If the file is empty, check the first failed service run. If the identifier is missing, verify the collector destination and FastCGI `DAOC_HISTORY` before making changes. If this check succeeds but the page fails, compare PHP-FPM permissions and paths with the CLI. Keep the existing file intact while investigating.
 
 ## Known deployment issue
 

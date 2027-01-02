@@ -103,9 +103,12 @@ function historyWindow(string $path, int $hours, ?int $id = null): array {
     $db->busyTimeout(1500);
     try {
         $db->exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; BEGIN');
-        if ($db->querySingle('PRAGMA application_id') !== 0x44414F43) throw new RuntimeException();
-        $end = $db->querySingle('SELECT max(at) FROM samples');
-        if ($end === null) return [null, null, []];
+        if ($db->querySingle('PRAGMA application_id') !== 0x44414F43) throw new UnexpectedValueException();
+        $status = $db->querySingle('SELECT count(*) AS total, max(at) AS latest FROM samples', true);
+        $end = $status['latest'];
+        if ($end === null) return [null, null, [], $status];
+        $status['bots'] = $db->querySingle('SELECT count(*) FROM stats WHERE at=(SELECT max(at) FROM samples)');
+        $status['previous'] = $db->querySingle('SELECT at FROM samples ORDER BY at DESC LIMIT 1 OFFSET 1');
         $first = $db->prepare('SELECT min(at) FROM samples WHERE at >= :since');
         $first->bindValue(':since', $end - $hours * 3600, SQLITE3_INTEGER);
         $start = $first->execute()->fetchArray(SQLITE3_NUM)[0];
@@ -132,7 +135,7 @@ function historyWindow(string $path, int $hours, ?int $id = null): array {
                 $changes[$id] = $row;
             }
         }
-        return [$start, $end, $changes];
+        return [$start, $end, $changes, $status];
     } finally {
         $db->close();
     }
@@ -172,20 +175,48 @@ function progressionHistory(SQLite3 $game, int $now): void {
         echo '<p>No history file found. Enable the optional five-minute history collector to start sampling.</p>';
         return;
     }
-    try {
-        [$start, $end, $changes] = historyWindow($path, $hours, $id);
-    } catch (Throwable $e) {
-        echo '<p class="warning">History unavailable. Check the history file, permissions and collector service.</p>';
+    if (!is_readable($path)) {
+        echo '<p class="warning">History unavailable. The web server cannot read the history file. Check file permissions and the PHP-FPM group.</p>';
         return;
     }
-    if ($end !== null && ($now - $end > 900 || $end > $now + 5)) {
-        echo '<p class="warning">Latest sample is stale or ahead of the dashboard clock.</p>';
+    if (filesize($path) === 0) {
+        echo '<p class="warning">History unavailable. The history file is empty. Check the daoc-history.service journal for failed collections.</p>';
+        return;
     }
+    try {
+        [$start, $end, $changes, $status] = historyWindow($path, $hours, $id);
+    } catch (UnexpectedValueException $e) {
+        echo '<p class="warning">History unavailable. The database lacks the WebUI history identifier. Check DAOC_HISTORY and the collector output path.</p>';
+        return;
+    } catch (Throwable $e) {
+        echo '<p class="warning">History unavailable. SQLite could not read the history database. Check the collector journal and installed schema.</p>';
+        return;
+    }
+    if ($end === null) {
+        echo '<p class="warning">No snapshots recorded. Check the daoc-history.service journal.</p>';
+        return;
+    }
+    $age = $now - $end;
+    $interval = $status['previous'] === null ? null : $end - $status['previous'];
+    echo '<h2>History collection</h2>';
+    facts(['Latest snapshot (UTC)'=>gmdate('Y-m-d H:i:s', $end),
+        'Bots in latest snapshot'=>$status['bots'], 'Snapshots retained'=>$status['total'],
+        'Last interval'=>$interval === null ? 'First snapshot' : round($interval / 60, 1).' min']);
+    if ($age < -5) {
+        echo '<p class="warning">Latest snapshot is ahead of the dashboard clock.</p>';
+    } elseif ($age > 900) {
+        echo '<p class="warning">History is stale. Last snapshot was '.intdiv($age, 60).' minutes ago. Check daoc-history.timer and daoc-history.service.</p>';
+    } else {
+        echo '<p>Latest snapshot '.($age < 60 ? 'less than a minute' : intdiv($age, 60).' min').' ago. Expected interval is five minutes.</p>';
+    }
+    if ($interval > 600) echo '<p class="warning">More than ten minutes elapsed between the last two snapshots.</p>';
+    if (!$status['bots']) echo '<p class="warning">The latest snapshot contains no non-retired bots.</p>';
+    echo '<h2>'.($id === null ? 'Roster changes' : 'Bot changes').'</h2>';
     if ($id !== null) {
         botTimeline($changes, $hours, $end);
         return;
     }
-    if ($end !== null) echo '<p>Sampled '.gmdate('Y-m-d H:i:s', $start).' to '.gmdate('Y-m-d H:i:s', $end).' UTC.</p>';
+    echo '<p>Sampled '.gmdate('Y-m-d H:i:s', $start).' to '.gmdate('Y-m-d H:i:s', $end).' UTC.</p>';
     if ($end === $start) {
         echo '<p>Two samples within this window are needed. Try a longer window or wait for the next collection.</p>';
         return;

@@ -17,7 +17,10 @@ function historyPage(SQLite3 $db, int $at): string {
     return ob_get_clean();
 }
 
-check(str_contains(historyPage($fixture, $now), 'History unavailable'), 'Invalid history');
+check(str_contains(historyPage($fixture, $now), 'history file is empty'), 'Empty history');
+putenv('DAOC_HISTORY='.$file);
+check(str_contains(historyPage($fixture, $now), 'lacks the WebUI history identifier'), 'Wrong database');
+putenv('DAOC_HISTORY='.$history);
 $fixture->exec('ALTER TABLE offline_world_bots ADD COLUMN Experience INTEGER DEFAULT 100;
     ALTER TABLE offline_world_bots ADD COLUMN RealmPoints INTEGER DEFAULT 50');
 $fixture->exec("WITH RECURSIVE ids(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM ids WHERE n<901)
@@ -33,12 +36,18 @@ try {
 check(collectHistory($file, $history, $now - 8*86400) === 900, 'Retired records');
 collectHistory($file, $history, $now - 3600);
 check(hash_file('sha256', $file) === $hash, 'Source modified');
-check(str_contains(historyPage($fixture, $now), 'Two samples'), 'Single sample');
+clearstatcache(true, $history);
+$single = historyPage($fixture, $now);
+check(str_contains($single, 'Two samples') && str_contains($single, 'First snapshot'), 'Single sample');
 $fixture->exec("UPDATE offline_world_bots SET Experience=1234, RealmPoints=49, Level=11, DeathCount=6,
     RecoveryCount=3, LastSavedUtc='2026-01-01T10:59:00Z' WHERE BotId=1;
     UPDATE offline_world_bots SET IsRetired=0 WHERE BotId=901");
 collectHistory($file, $history, $now);
 $html = historyPage($fixture, $now);
+check(str_contains($html, 'Snapshots retained</dt><dd>2<'), 'Retained samples');
+check(str_contains($html, 'Bots in latest snapshot</dt><dd>901<'), 'Latest sample count');
+check(str_contains($html, 'More than ten minutes'), 'Collection gap');
+check(str_contains(historyPage($fixture, $now-60), 'ahead of the dashboard clock'), 'Future sample');
 check(str_contains($html, '900 / 901'), 'Missing baseline');
 check(str_contains($html, 'Test-1</a></td><td>1</td><td>1,134</td><td>-1</td><td>2</td><td>1</td>'), 'Signed deltas');
 check(str_contains($html, 'Gained XP</dt><dd>1<'), 'XP total');
@@ -73,5 +82,9 @@ $fixture->exec('UPDATE offline_world_bots SET Experience=100 WHERE BotId=900');
 collectHistory($file, $history, $now+300);
 $_GET['id'] = '1';
 check(str_contains(historyPage($fixture, $now+300), 'L995 5'), 'Chart connects adjacent samples');
+check(str_contains(historyPage($fixture, $now+300), 'Last interval</dt><dd>5 min'), 'Normal cadence');
+$fixture->exec('UPDATE offline_world_bots SET IsRetired=1');
+collectHistory($file, $history, $now+600);
+check(str_contains(historyPage($fixture, $now+600), 'contains no non-retired bots'), 'Empty collection');
 ob_end_flush();
 echo "History smoke test passed\n";
